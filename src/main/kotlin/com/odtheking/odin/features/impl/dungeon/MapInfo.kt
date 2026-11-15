@@ -13,6 +13,7 @@ import com.odtheking.odin.utils.Color.Companion.withAlpha
 import com.odtheking.odin.utils.Colors
 import com.odtheking.odin.utils.alert
 import com.odtheking.odin.utils.modMessage
+import com.odtheking.odin.utils.sendCommand
 import com.odtheking.odin.utils.render.drawFilledBox
 import com.odtheking.odin.utils.render.getStringWidth
 import com.odtheking.odin.utils.render.text
@@ -20,6 +21,7 @@ import com.odtheking.odin.utils.render.textDim
 import com.odtheking.odin.utils.skyblock.dungeon.DungeonUtils
 import net.minecraft.core.BlockPos
 import net.minecraft.world.phys.AABB
+import net.minecraft.sounds.SoundEvents
 
 object MapInfo : Module(
     name = "Map Info",
@@ -117,13 +119,22 @@ object MapInfo : Module(
 
     private var portalAABB: AABB? = null
     private var shownTitle = false
+    private var shownTitle270 = false
 
     init {
         on<ScoreUpdateEvent> {
+            if (shownTitle270 || !DungeonUtils.inDungeons || !printWhenScore || score < 270) return@on
+            shownTitle270 = true
+            alert(title = "§e270 Score!", stayTimeTicks = 60)
+            sendCommand("pc 270 score")
+        }
+
+        on<ScoreUpdateEvent> {
             if (shownTitle || !DungeonUtils.inDungeons || !printWhenScore || score < 300) return@on
             shownTitle = true
-            alert("§c300 Score!")
+            alert(title = "§a300 Score!", sound = SoundEvents.PLAYER_LEVELUP, stayTimeTicks = 60)
             modMessage("§b${DungeonUtils.score} §ascore reached in §6${DungeonUtils.dungeonTime} §8|| §e${DungeonUtils.floor?.name}§8.")
+            sendCommand("pc 300 score")
         }
 
         on<RoomEnterEvent> {
@@ -140,6 +151,7 @@ object MapInfo : Module(
 
         on<LevelEvent.Load> {
             shownTitle = false
+            shownTitle270 = false
             portalAABB = null
         }
     }

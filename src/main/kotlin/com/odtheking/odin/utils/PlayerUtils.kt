@@ -19,8 +19,8 @@ fun playSoundAtPlayer(event: SoundEvent, volume: Float = 1f, pitch: Float = 1f) 
     mc.soundManager.playDelayed(SimpleSoundInstance.forUI(event, pitch, volume), 0)
 }
 
-fun setTitle(title: String) {
-    mc.gui.hud.setTimes(0, 20, 5)
+fun setTitle(title: String, stayTimeTicks: Int = 20) {
+    mc.gui.hud.setTimes(0, stayTimeTicks, 5)
     mc.gui.hud.setTitle(Component.literal(title))
 }
 
@@ -29,9 +29,9 @@ fun setSubtitle(subtitle: String) {
     mc.gui.hud.setSubtitle(Component.literal(subtitle))
 }
 
-fun alert(title: String, playSound: Boolean = true) {
-    setTitle(title)
-    if (playSound) playSoundAtPlayer(SoundEvents.NOTE_BLOCK_PLING.value())
+fun alert(title: String, playSound: Boolean = true, sound: SoundEvent = SoundEvents.NOTE_BLOCK_PLING.value(), stayTimeTicks: Int = 20) {
+    setTitle(title, stayTimeTicks)
+    if (playSound) playSoundAtPlayer(sound)
 }
 
 fun getPositionString(): String {
