@@ -20,9 +20,11 @@ import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.HoverEvent
 import net.minecraft.network.chat.Style
 import net.minecraft.network.protocol.game.ClientboundBlockEventPacket
+import net.minecraft.network.protocol.game.ClientboundMapItemDataPacket
 import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.entity.Entity
+import net.minecraft.world.entity.decoration.ItemFrame
 import net.minecraft.world.entity.monster.Blaze
 import net.minecraft.world.level.block.Blocks
 
@@ -53,6 +55,21 @@ object PuzzleSolvers : Module(
     private val iceFillColor by ColorSetting("Ice Fill Color", Colors.MINECRAFT_LIGHT_PURPLE, true, desc = "Color for the ice fill solver.").withDependency { iceFillSolver && iceFillDropDown }
     private val useOptimizedPatterns by BooleanSetting("Use Optimized Patterns", false, desc = "Use optimized patterns for the ice fill solver.").withDependency { iceFillSolver && iceFillDropDown }
     private val iceFillReset by ActionSetting("Reset Ice Fill", desc = "Resets the solver.") { IceFillSolver.reset() }.withDependency { iceFillSolver && iceFillDropDown }
+
+    private val ticTacToeDropdown by DropdownSetting("Tic Tac Toe", desc = "Shows settings for the Tic Tac Toe puzzle solver.")
+    private val ticTacToeSolver by BooleanSetting("Tic Tac Toe Solver", true, desc = "Shows the best moves for Tic Tac Toe.").withDependency { ticTacToeDropdown }
+    private val ticTacToeColor by ColorSetting("Safe Move Color", Colors.MINECRAFT_GREEN, true, desc = "Color for moves that preserve a tie.").withDependency { ticTacToeSolver && ticTacToeDropdown }
+    private val ticTacToeWrongColor by ColorSetting("Losing Move Color", Colors.MINECRAFT_RED, true, desc = "Color for moves that cannot preserve a tie.").withDependency { ticTacToeSolver && ticTacToeDropdown }
+    private val ticTacToePrediction by BooleanSetting("Tic Tac Toe Prediction", false, desc = "Shows likely future moves.").withDependency { ticTacToeSolver && ticTacToeDropdown }
+    private val ticTacToeAIPredictionColor by ColorSetting("AI Move Color", Colors.MINECRAFT_DARK_PURPLE, true, desc = "Color for predicted AI moves.").withDependency { ticTacToePrediction && ticTacToeSolver && ticTacToeDropdown }
+    private val ticTacToePredictionColor by ColorSetting("Next Move Color", Colors.MINECRAFT_YELLOW, true, desc = "Color for your predicted moves after the AI replies.").withDependency { ticTacToePrediction && ticTacToeSolver && ticTacToeDropdown }
+    private val ticTacToeSimpleMode by BooleanSetting("Simple Mode", false, desc = "Shows only the first safe move, ordered from top-left to bottom-right.").withDependency { ticTacToeSolver && ticTacToeDropdown }
+    private val ticTacToePreventMissClick by BooleanSetting("Prevent Miss Click", true, desc = "Blocks clicks outside the best moves.").withDependency { ticTacToeSolver && ticTacToeDropdown }
+
+    private val icePathDropdown by DropdownSetting("Ice Path", desc = "Shows settings for the Ice Path puzzle solver.")
+    private val icePathSolver by BooleanSetting("Ice Path Solver", true, desc = "Shows the route for the Ice Path puzzle.").withDependency { icePathDropdown }
+    private val icePathFirstColor by ColorSetting("Next Segment Color", Colors.MINECRAFT_GREEN, true, desc = "Color for the next segment.").withDependency { icePathSolver && icePathDropdown }
+    private val icePathColor by ColorSetting("Segments Color", Colors.MINECRAFT_RED, true, desc = "Color for the remaining segments.").withDependency { icePathSolver && icePathDropdown }
 
     private val blazeDropDown by DropdownSetting("Blaze", desc = "Shows settings for the Blaze puzzle solver.")
     private val blazeSolver by BooleanSetting("Blaze Solver", true, desc = "Shows you the solution for the Blaze puzzle").withDependency { blazeDropDown }
@@ -127,10 +144,14 @@ object PuzzleSolvers : Module(
             BlazeSolver.reset()
             BeamsSolver.reset()
             QuizSolver.reset()
+            TicTacToeSolver.reset()
+            IcePathSolver.reset()
         }
 
         on<RoomEnterEvent> {
             BoulderSolver.onRoomEnter(this)
+            TicTacToeSolver.onRoomEnter(this)
+            IcePathSolver.onRoomEnter(this)
             IceFillSolver.onRoomEnter(this, useOptimizedPatterns)
             TPMazeSolver.onRoomEnter(this)
             BeamsSolver.onRoomEnter(this)
@@ -142,10 +163,16 @@ object PuzzleSolvers : Module(
 
         on<EntityEvent.SetData> {
             if (blazeSolver) BlazeSolver.onEntityData(this)
+            if (ticTacToeSolver && entity is ItemFrame) TicTacToeSolver.requestSolve()
         }
+
+        on<EntityEvent.Add> { if (ticTacToeSolver && entity is ItemFrame) TicTacToeSolver.requestSolve() }
+
+        on<TickEvent.End> { if (icePathSolver) IcePathSolver.onTick() }
 
         on<EntityEvent.Remove> {
             if (blazeSolver) BlazeSolver.onEntityRemove(this)
+            if (ticTacToeSolver && entity is ItemFrame) TicTacToeSolver.requestSolve()
         }
 
         on<EntityEvent.Event> {
@@ -165,6 +192,8 @@ object PuzzleSolvers : Module(
             if (!isInPuzzle) return@onReceive
             if (tpMaze) TPMazeSolver.tpPacket(this)
         }
+
+        onReceive<ClientboundMapItemDataPacket> { if (ticTacToeSolver) TicTacToeSolver.requestSolve() }
 
         on<MessageEvent.Chat> {
             if (!DungeonUtils.inClear) return@on
@@ -197,9 +226,13 @@ object PuzzleSolvers : Module(
             if (boulderSolver) BoulderSolver.playerInteract(this)
         }
 
+        on<BlockInteractEvent> { if (ticTacToeSolver) TicTacToeSolver.onInteract(this, ticTacToePreventMissClick) }
+
         on<RenderExtractEvent> {
             if (!DungeonUtils.inClear) return@on
             if (iceFillSolver) IceFillSolver.onRenderWorld(this, iceFillColor)
+            if (ticTacToeSolver) TicTacToeSolver.onRenderWorld(this, ticTacToeColor, ticTacToeWrongColor, ticTacToePrediction, ticTacToeAIPredictionColor, ticTacToePredictionColor, ticTacToeSimpleMode)
+            if (icePathSolver) IcePathSolver.onRenderWorld(this, icePathFirstColor, icePathColor)
             if (weirdosSolver) WeirdosSolver.onRenderWorld(this, weirdosColor, weirdosWrongColor, weirdosStyle)
             if (boulderSolver) BoulderSolver.onRenderWorld(this, showAllBoulderClicks, boulderStyle, boulderColor)
             if (blazeSolver)   BlazeSolver.onRenderWorld(this, blazeLineNext, blazeLineAmount, blazeStyle, blazeFirstColor, blazeSecondColor, blazeThirdColor, blazeAllColor, blazeLineWidth)
